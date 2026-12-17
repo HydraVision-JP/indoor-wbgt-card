@@ -1,22 +1,38 @@
 # Indoor WBGT Card
 
-**v0.9.8 · Preview / 事前検証版** · [Required integration / 必須の統合](https://github.com/HydraVision-JP/indoor-wbgt)
+**v1.0.0 · Home Assistant** · [Required integration / 必須の統合](https://github.com/HydraVision-JP/indoor-wbgt)
+
+Product support / 製品のお問い合わせ　[info@hydravisio.jp](mailto:info@hydravisio.jp)
+
+See the current indoor WBGT estimate and the past 24 hours on one Home Assistant card. Hide the details, the graph or both to fit a smaller screen.
+
+現在の推定WBGTと過去24時間の変化を1枚に表示します。小さな画面では温湿度の詳細と履歴を個別に隠せます。
 
 HydraVision licenses the card code under the MIT License. Keep the copyright and permission notice in the JS file. The integration's lookup table is excluded from this license.
 
 カードの自社開発コードにはMITライセンスを適用します。JS冒頭の著作権表示と許諾文を保持してください。統合の参照表はこのライセンスの対象外です。
 
-A dashboard card for Indoor WBGT Monitor v0.9.8. It shows the gauge, category, four ranges, temperature, humidity and data status. It follows the Home Assistant profile language (Japanese or English) and does not calculate WBGT itself.
+A dashboard card for Indoor WBGT Monitor v1.0.0. It shows the gauge, category, four ranges, temperature, humidity and data status. It follows the Home Assistant profile language (Japanese or English) and does not calculate WBGT itself.
 
-Configure the integration first. For manual setup, copy `dist/indoor-wbgt-card.js` to `www/` under the Home Assistant configuration directory. Register `/local/indoor-wbgt-card.js?v=0.9.8` once as a JavaScript module in dashboard resources. Edit the dashboard → Add card → Indoor WBGT Monitor → select a WBGT device → Save.
+Simulated data · Full, compact and disconnected views
+
+<img src="https://github.com/HydraVision-JP/indoor-wbgt-card/releases/download/v1.0.0/en-living-room.png" width="320" alt="Living room with a current estimate of 26 and a 24-hour peak of 27"> <img src="https://github.com/HydraVision-JP/indoor-wbgt-card/releases/download/v1.0.0/en-compact.png" width="320" alt="Compact gauge showing Warning at 26"> <img src="https://github.com/HydraVision-JP/indoor-wbgt-card/releases/download/v1.0.0/en-offline-dark.png" width="320" alt="No current estimate after disconnection">
+
+## Setup
+
+Configure the integration first. Extract the [card ZIP](https://github.com/HydraVision-JP/indoor-wbgt-card/releases) and copy `dist/indoor-wbgt-card.js` to `www/` under the Home Assistant configuration directory. Register `/local/indoor-wbgt-card.js?v=1.0.0` once as a JavaScript module under Settings → Dashboards → ⋮ → Resources. Reload the page. Edit the dashboard → Add card → By card → Indoor WBGT Monitor → select a WBGT device → Save.
 
 When the gauge is grey, check data status. A dash means the current estimate is unavailable. A historical reference is not a current reading. Temperature and humidity can update before the estimated index.
 
 ## 日本語
 
-Indoor WBGT Monitor v0.9.8 のデバイスを選ぶとゲージ、区分、4色の凡例、温湿度、データ状態を1枚に表示します。HAのプロフィール言語に合わせて日英が切り替わります。
+模擬データによる通常表示・小型表示・接続なしの例
 
-統合を先に設定します。手動導入では上記JSを設定フォルダーの `www/` に置き、上記URLをダッシュボードのリソースにJavaScriptモジュールとして一度だけ登録します。ダッシュボードを編集 → カードを追加 → Indoor WBGT Monitor → 対象のWBGTデバイスを選択 → 保存。
+<img src="https://github.com/HydraVision-JP/indoor-wbgt-card/releases/download/v1.0.0/ja-living-room.png" width="320" alt="リビングの推定WBGTは26、過去24時間の最高値は27"> <img src="https://github.com/HydraVision-JP/indoor-wbgt-card/releases/download/v1.0.0/ja-compact.png" width="320" alt="詳細と履歴を隠した警戒表示"> <img src="https://github.com/HydraVision-JP/indoor-wbgt-card/releases/download/v1.0.0/ja-offline-dark.png" width="320" alt="接続が途絶え、現在値が判定不能になった例">
+
+Indoor WBGT Monitor v1.0.0 のデバイスを選ぶとゲージ、区分、4色の凡例、温湿度、データ状態を1枚に表示します。HAのプロフィール言語に合わせて日英が切り替わります。
+
+統合を設定後、[カードのZIP](https://github.com/HydraVision-JP/indoor-wbgt-card/releases)を展開し、`dist/indoor-wbgt-card.js` を設定フォルダーの `www/` にコピーします。「設定 → ダッシュボード → ⋮ → リソース」で `/local/indoor-wbgt-card.js?v=1.0.0` をJavaScriptモジュールとして一度だけ登録します。再読み込み後、ダッシュボードを編集 → カードを追加 → カード別 → Indoor WBGT Monitor → 対象のWBGTデバイスを選択 → 保存。
 
 灰色のゲージと「―」は現在の推定値がない状態です。データ状態を確認し、参考値を現在値として扱わないでください。温湿度は推定値より先に更新される場合があります。
 
@@ -36,6 +52,10 @@ In Settings → Devices & services → Indoor WBGT Monitor, open the room’s me
 
 Toggle details and 24-hour history independently in the card editor. Turn both off for a compact gauge. Tap the history to open the estimated WBGT entity. If the graph is empty, check whether Home Assistant records that entity.
 
-更新時はJSファイルを置き換え、既存のリソースURLの版を変更してブラウザーを再読み込みします。カードには参照表データを含みません。参照表の利用条件は統合の説明に記載しています。
+## Updates and removal / 更新と削除
 
-To update, replace the JS file, change the version in the existing resource URL and reload the browser. The card contains no lookup table data. See the integration for the terms covering its data.
+Replace the JS file, edit the **existing** resource URL to end in `?v=1.0.0` and reload each browser. The old URL can keep a cached copy. Do not add a second entry. To uninstall, remove the cards from all dashboards before removing the shared resource and JS file.
+
+JSを差し替え、**登録済みのURL**の末尾を `?v=1.0.0` に変更し、各端末で再読み込みします。同じURLのままでは旧版が残ることがあります。リソースの重複登録は避けてください。削除時は、すべてのダッシュボードからこのカードを外した後に共有リソースとJSを削除します。
+
+The card contains no lookup table data. [Lookup table terms / 統合の参照表の利用条件](https://github.com/HydraVision-JP/indoor-wbgt/blob/main/TABLE_TERMS.md)

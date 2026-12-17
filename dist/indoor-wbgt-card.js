@@ -21,7 +21,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-// Indoor WBGT Monitor v0.9.8 • internal trial. History • HA read-only.
+// Indoor WBGT Monitor v1.0.0 • History • HA read-only.
 const TAG = "indoor-wbgt-card";
 const ranges = [[14,25,"caution","#59a6d5"],[25,28,"warning","#edcb48"],
   [28,31,"severe_warning","#ec8a25"],[31,40,"danger","#dc4141"]];
