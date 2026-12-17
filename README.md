@@ -52,6 +52,68 @@ In Settings → Devices & services → Indoor WBGT Monitor, open the room’s me
 
 Toggle details and 24-hour history independently in the card editor. Turn both off for a compact gauge. Tap the history to open the estimated WBGT entity. If the graph is empty, check whether Home Assistant records that entity.
 
+## Home Assistant automations
+
+Use each room’s **WBGT guideline** sensor with or without the card. For example, have a speaker announce a Severe warning in the living room and send a phone alert to family members at Danger.
+
+This example posts the time and category in **Home Assistant’s notification panel**. It does not send a phone push notification. A transition from Severe warning (`severe_warning`) to Danger (`danger`) updates the same notification. A jump straight to Danger also triggers it. A drop from Danger to Severe warning does not.
+
+1. In Developer Tools → States, copy the entity ID of the room’s **WBGT guideline** sensor.
+2. Create an empty automation, choose **Edit in YAML** from the menu and paste the example. Replace **both** occurrences of `sensor.living_room_wbgt_guideline`, adjust the room name and save. Use a different `notification_id` for each room.
+
+```yaml
+alias: Living room WBGT notification
+triggers:
+  - trigger: state
+    entity_id: sensor.living_room_wbgt_guideline
+    not_from: "danger"
+    to: "severe_warning"
+  - trigger: state
+    entity_id: sensor.living_room_wbgt_guideline
+    to: "danger"
+actions:
+  - action: persistent_notification.create
+    data:
+      notification_id: living_room_wbgt
+      title: "Living room estimated WBGT"
+      message: >-
+        At {{ now().strftime('%H:%M') }}, the category changed to {{ 'Danger' if trigger.to_state.state == 'danger' else 'Severe warning' }}.
+mode: queued
+```
+
+The notification records an event. It stays until dismissed even if the category drops. Check the sensor for the current category. Not assessed sends no notification. When readings resume, entering Severe warning or Danger triggers a new notification.
+
+## オートメーションとの連携
+
+専用カードがなくても、部屋ごとの「学会WBGT区分」を使えます。例えば、厳重警戒でリビングのスピーカーに読み上げさせ、危険で家族のスマートフォンに知らせる、といった使い分けができます。
+
+次の例では **Home Assistantの通知欄** に時刻と区分を表示します。スマートフォンへのプッシュ送信は行いません。厳重警戒（`severe_warning`）から危険（`danger`）に上がると同じ通知を更新し、直接危険になった場合も通知します。危険から厳重警戒に下がったときは通知しません。
+
+1. 「開発者ツール」→「状態」で、対象の部屋の「学会WBGT区分」のエンティティIDをコピーします。
+2. 空のオートメーションを作り、メニューの「YAMLで編集」に以下を貼り付けます。`sensor.living_room_wbgt_guideline` を**2か所とも**置き換え、部屋名を変更して保存します。複数の部屋に使う場合は `notification_id` も部屋別にします。
+
+```yaml
+alias: リビングの暑さ指数を通知
+triggers:
+  - trigger: state
+    entity_id: sensor.living_room_wbgt_guideline
+    not_from: "danger"
+    to: "severe_warning"
+  - trigger: state
+    entity_id: sensor.living_room_wbgt_guideline
+    to: "danger"
+actions:
+  - action: persistent_notification.create
+    data:
+      notification_id: living_room_wbgt
+      title: "リビングの推定WBGT"
+      message: >-
+        {{ now().strftime('%H:%M') }} に「{{ '危険' if trigger.to_state.state == 'danger' else '厳重警戒' }}」になりました。
+mode: queued
+```
+
+通知は変化した時点の記録で、区分が下がっても手動で消すまで残ります。現在の区分はセンサーで確認してください。「判定不能」では通知せず、復帰後に厳重警戒・危険になると再び通知します。
+
 ## Updates and removal / 更新と削除
 
 Replace the JS file, edit the **existing** resource URL to end in `?v=1.0.0` and reload each browser. The old URL can keep a cached copy. Do not add a second entry. To uninstall, remove the cards from all dashboards before removing the shared resource and JS file.
