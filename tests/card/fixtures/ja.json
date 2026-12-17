@@ -1,0 +1,33 @@
+{
+  "entity": {
+    "sensor": {
+      "wbgt": {
+        "name": "推定WBGT"
+      },
+      "status": {
+        "name": "データ状態",
+        "state": {
+          "valid": "有効",
+          "input_unavailable": "センサー取得不可",
+          "invalid_input": "入力値異常",
+          "invalid_unit": "単位異常",
+          "waiting": "更新確認待ち",
+          "stale": "更新未確認",
+          "outside_range": "推定範囲外",
+          "above_range": "高温・推定範囲超過",
+          "not_applicable": "適用対象外"
+        }
+      },
+      "guideline": {
+        "name": "学会WBGT区分",
+        "state": {
+          "caution": "注意",
+          "warning": "警戒",
+          "severe_warning": "厳重警戒",
+          "danger": "危険",
+          "not_assessed": "判定不能"
+        }
+      }
+    }
+  }
+}

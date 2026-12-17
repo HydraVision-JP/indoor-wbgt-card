@@ -1,0 +1,33 @@
+{
+  "entity": {
+    "sensor": {
+      "wbgt": {
+        "name": "Estimated WBGT"
+      },
+      "status": {
+        "name": "Data status",
+        "state": {
+          "valid": "Valid",
+          "input_unavailable": "Input unavailable",
+          "invalid_input": "Invalid input",
+          "invalid_unit": "Invalid unit",
+          "waiting": "Waiting for fresh reports",
+          "stale": "Report not confirmed",
+          "outside_range": "Outside estimation range",
+          "above_range": "High temperature / above range",
+          "not_applicable": "Not applicable"
+        }
+      },
+      "guideline": {
+        "name": "WBGT guideline",
+        "state": {
+          "caution": "Caution",
+          "warning": "Warning",
+          "severe_warning": "Severe warning",
+          "danger": "Danger",
+          "not_assessed": "Not assessed"
+        }
+      }
+    }
+  }
+}
