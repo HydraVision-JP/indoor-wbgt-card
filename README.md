@@ -2,7 +2,7 @@
 
 **v1.0.0 · Home Assistant** · [Required integration / 必須の統合](https://github.com/HydraVision-JP/indoor-wbgt)
 
-Product support / 製品のお問い合わせ　[info@hydravisio.jp](mailto:info@hydravisio.jp)
+Product support / 製品のお問い合わせ　[info@hydravision.jp](mailto:info@hydravision.jp)
 
 See the current indoor WBGT estimate and the past 24 hours on one Home Assistant card. Hide the details, the graph or both to fit a smaller screen.
 
