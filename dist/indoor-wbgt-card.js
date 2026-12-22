@@ -21,13 +21,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-// Indoor WBGT Monitor v1.0.0 • History • HA read-only.
+// Indoor WBGT Monitor v1.1.1 • History • HA read-only.
 const TAG = "indoor-wbgt-card";
 const ranges = [[14,25,"caution","#59a6d5"],[25,28,"warning","#edcb48"],
   [28,31,"severe_warning","#ec8a25"],[31,40,"danger","#dc4141"]];
 const words = {
   ja: {
-    show_details:"温湿度・更新情報を表示", show_history:"24時間の履歴を表示",
+    show_details:"温湿度・更新情報を表示", show_di:"不快指数（DI）と体感を表示", show_history:"24時間の履歴を表示",
     peak:"過去24時間の最高推定WBGT", partial:"24時間内・取得できた期間の最高", now:"現在",
     atStart:"24時間前の時点", today:"今日", yesterday:"昨日", details:"推定WBGTの詳細を開く",
     empty:"過去24時間に有効な推定記録はありません", historyError:"履歴を取得できません", loading:"履歴を読み込み中…",
@@ -40,7 +40,9 @@ const words = {
     activity:{active:"機器稼働中",unconfirmed:"機器の応答未確認",disconnected:"接続なし",separate:"別機器",unknown:"機器の対応不明"},
     temperature_wait:"温度更新待ち",humidity_wait:"湿度更新待ち",
     temperature_late:"温度が長時間未更新",humidity_late:"湿度が長時間未更新",
-    title:"暑さ指数", estimate:"暑さ指数（推定WBGT）", temperature:"室温", humidity:"湿度",
+    sensation:"体感の目安（個人差があります）",
+    feelings:["寒い","肌寒い","暑くも寒くもない","快適","暑くない","やや暑い","暑い","非常に暑い"],
+    di:"不快指数（DI）", title:"暑さ指数", estimate:"暑さ指数（推定WBGT）", temperature:"室温", humidity:"湿度",
     status:"データ状態", device:"WBGTデバイス", choose:"デバイスを選択", missing:"WBGTデバイスを確認してください",
     caution:"注意", warning:"警戒", severe_warning:"厳重警戒", danger:"危険", not_assessed:"判定不能",
     recalculating:"再計算中", initializing:"起動中", valid:"有効", waiting:"更新確認待ち", input_unavailable:"センサー取得不可", invalid_input:"入力値異常",
@@ -49,7 +51,7 @@ const words = {
     bounds:["25未満","25–27","28–30","31以上"], upgrade:"温湿度の自動表示には統合 v0.9.0 以降が必要です。"
   },
   en: {
-    show_details:"Show temperature, humidity and update details", show_history:"Show 24-hour history",
+    show_details:"Show temperature, humidity and update details", show_di:"Show Discomfort Index (DI) and sensation", show_history:"Show 24-hour history",
     peak:"24h peak estimated WBGT", partial:"24h peak (available data)", now:"Now",
     atStart:"24 hours ago", today:"Today", yesterday:"Yesterday", details:"Open estimated WBGT details",
     empty:"No valid estimates in the last 24 hours", historyError:"Unable to load history", loading:"Loading history…",
@@ -62,7 +64,9 @@ const words = {
     activity:{active:"Device active",unconfirmed:"Activity unconfirmed",disconnected:"Disconnected",separate:"Separate devices",unknown:"Device link unknown"},
     temperature_wait:"Awaiting temperature",humidity_wait:"Awaiting humidity",
     temperature_late:"Temperature overdue",humidity_late:"Humidity overdue",
-    title:"Indoor WBGT", estimate:"Estimated WBGT", temperature:"Temperature", humidity:"Humidity",
+    sensation:"Typical sensation (varies by person)",
+    feelings:["Cold","Chilly","Neutral","Comfortable","Not hot","Slightly hot","Hot","Very hot"],
+    di:"Discomfort Index (DI)", title:"Indoor WBGT", estimate:"Estimated WBGT", temperature:"Temperature", humidity:"Humidity",
     status:"Data status", device:"WBGT device", choose:"Select a device", missing:"Check your WBGT device",
     caution:"Caution", warning:"Warning", severe_warning:"Severe warning", danger:"Danger", not_assessed:"Not assessed",
     recalculating:"Recalculating", initializing:"Initializing", valid:"Valid", waiting:"Waiting for fresh reports", input_unavailable:"Input unavailable", invalid_input:"Invalid input",
@@ -73,6 +77,7 @@ const words = {
   }
 };
 const language = hass => /^ja(-|$)/i.test(hass?.language || "") ? "ja" : "en";
+const showDI = (config,hass) => config.show_di ?? (hass.config?.country?.toUpperCase() === "JP");
 const displayZone = hass => hass.locale?.time_zone==="local" ? undefined : hass.config?.time_zone;
 const escapeHTML = x => String(x).replace(/[&<>"']/g, c => "&#"+c.charCodeAt(0)+";");
 const number = v => (typeof v === "number" || (typeof v === "string" && v.trim())) &&
@@ -82,7 +87,7 @@ function rooms(hass) {
   const devices = new Map();
   for (const e of Object.values(hass?.entities || {})) {
     if (e.platform !== "indoor_wbgt" || !e.device_id ||
-        !["status","wbgt","guideline"].includes(e.translation_key)) continue;
+        !["status","wbgt","guideline","di"].includes(e.translation_key)) continue;
     const id = e.device_id;
     const device = hass.devices?.[id];
     if (!devices.has(id)) devices.set(id,{id,name:device?.name_by_user || device?.name || id});
@@ -140,13 +145,20 @@ function readRoom(hass, room, config) {
   }
   const recent = key => health?.[key]==="fresh" && status!=="valid";
 
+  // Never pair the DI entity with a different sample during HA updates.
+  const diState = states[room.di];
+  const di = number(diState?.state);
+  const sameSample = inputsOK && a.evaluated_temperature === temp && a.evaluated_unit === unit &&
+    a.evaluated_humidity === rh && a.evaluated_di === di;
+  const currentDI = sameSample && !diState?.attributes?.restored &&
+    (status === "valid" || status === "outside_range") ? di : null;
   const prev = number(a.last_valid_wbgt);
   const times = [a.last_valid_temperature_reported,a.last_valid_humidity_reported];
   const reference = status==="stale" && Number.isInteger(prev) && times.every(x=>typeof x==="string" && Number.isFinite(Date.parse(x)))
     ? {prev,times} : null;
   return {status, legacy, reference, unit:unit==="°F"?"°F":"°C",
     value:status==="valid"?value:null, level:status==="valid"?level:"not_assessed",
-    health,
+    health, di:currentDI,
     temp:tempOK && (show || recent("temperature")) ? temp : null,
     rh:humidityOK && (show || recent("humidity")) ? rh : null};
 }
@@ -302,7 +314,14 @@ const css = `
   .bands > div {display:grid;grid-row:span 3;grid-template-rows:subgrid;justify-items:center;align-items:center;align-self:stretch}
   .bands span,.inputs span {display:block;color:var(--muted)}
   .bands .dot {display:block;margin:0 auto 5px}
-  .inputs {grid-template-columns:1fr 1fr;border-top:1px solid var(--divider-color,#ddd);padding-top:12px;gap:8px;text-align:left}
+  .inputs {grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--divider-color,#ddd);padding-top:12px;gap:8px;text-align:left}
+  .inputs.with-di {grid-template-columns:repeat(2,minmax(0,1fr)) minmax(120px,.9fr)}
+  @container (max-width:375px) {
+    .inputs.with-di {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .inputs .di {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .inputs .di .detail {margin:0 0 0 auto}
+    .inputs .di strong {margin:0 0 0 auto}
+  }
   .inputs div {padding:8px 10px;border-radius:9px;background:color-mix(in srgb,currentColor 4%,transparent);font-size:13px}
   .inputs .detail {margin-top:4px;font-size:12px;overflow-wrap:anywhere}
   .detail i {margin-right:4px}
@@ -350,6 +369,14 @@ function rangeReason(m,l) {
     if (m.rh!==null && m.rh<20) reasons.push(l.lowRH);
   }
   return reasons.join(" ");
+}
+
+// DI is already rounded to one decimal by the integration. Table 8.4.1
+// (see card guide), lower bounds inclusive. Independent of the WBGT bands.
+function diReading(value, l, n) {
+  if (value == null) return "<strong>―</strong>";
+  const band = [55,60,65,70,75,80,85].filter(limit=>value >= limit).length;
+  return `<strong>${n.format(value)}</strong><span class="detail sensation" title="${l.sensation}">${l.feelings[band]}</span>`;
 }
 
 function markup(m, lang, name, zone, details, history) {
@@ -400,7 +427,8 @@ function markup(m, lang, name, zone, details, history) {
     </svg>
     <div class="level" style="--tone:${color};color:${valid?"color-mix(in srgb,var(--tone) 49%,var(--primary-text-color))":"var(--muted)"}">${valid?'<i class="dot"></i> ':""}${l[m.level]}</div>
     <div class="bands">${bands}</div>`}
-    ${details?`<div class="inputs">${input("temperature",m.temp,m.unit)}${input("humidity",m.rh,"%")}</div>`:""}
+    ${details?`<div class="inputs${m.hasDI?" with-di":""}">${input("temperature",m.temp,m.unit)}${input("humidity",m.rh,"%")}
+      ${m.hasDI?`<div class="di"><span title="${l.di}" aria-label="${l.di}">${lang==="ja"?"不快指数":"DI"}</span>${diReading(m.di,l,n)}</div>`:""}</div>`:""}
     ${outside || (valid && !details)?"":`<div class="status"><span>${l.status}</span><b class="${m.status}">${label}</b></div>`}
     ${m.status==="initializing"?`<aside>${l.startupHelp}</aside>`:""}
     ${extra}${m.legacy?`<aside>${l.upgrade}</aside>`:""}
@@ -489,6 +517,7 @@ export class IndoorWBGTCard extends Base {
       return;
     }
     const model = readRoom(hass, room, this.config);
+    model.hasDI = Boolean(room.di) && showDI(this.config,hass);
     const zone = displayZone(hass);
     const startHistory = history && this.isConnected && !this.history;
     if (startHistory) {
@@ -509,8 +538,11 @@ class Editor extends Base {
   render() {
     const l = words[language(this._wbgtHass)];
     const options = this.list.map(r=>`<option value="${escapeHTML(r.id)}" ${r.id===this.config.device?"selected":""}>${escapeHTML(r.name)}</option>`).join("");
-    const switches = ["show_details","show_history"].map(key=>
-      `<label class="option">${l[key]}<input type="checkbox" name="${key}" ${this.config[key]===false?"":"checked"}></label>`).join("");
+    const switches = ["show_details","show_di","show_history"].map(key=>{
+      const checked = key==="show_di" ? showDI(this.config,this._wbgtHass) : this.config[key]!==false;
+      const disabled = key==="show_di" && this.config.show_details===false;
+      return `<label class="option">${l[key]}<input type="checkbox" name="${key}" ${checked?"checked":""} ${disabled?"disabled":""}></label>`;
+    }).join("");
     this.update(`<label>${l.device}<select><option value="" disabled ${this.list.some(r=>r.id===this.config.device)?"":"selected"}>${options?l.choose:l.missing}</option>${options}</select></label>${switches}`);
     this.body.querySelector("select").onchange = e => {
       const {temperature,humidity,...rest} = this.config;
@@ -522,6 +554,7 @@ class Editor extends Base {
   }
   save(config) {
     this.config = config;
+    this.render();
     this.dispatchEvent(new CustomEvent("config-changed",{detail:{config},bubbles:true,composed:true}));
   }
 }

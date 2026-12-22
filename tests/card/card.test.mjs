@@ -7,7 +7,7 @@ customElements.define = customElements.set;
 globalThis.HTMLElement = class {
   attachShadow(){
     const select={};
-    const switches=[{name:"show_details"},{name:"show_history"}];
+    const switches=[{name:"show_details"},{name:"show_di"},{name:"show_history"}];
     const body={querySelector:()=>select,querySelectorAll:()=>switches};
     this.shadowRoot={querySelector:()=>body};
   }
@@ -15,7 +15,7 @@ globalThis.HTMLElement = class {
 };
 const {IndoorWBGTCard: Card,readHistory,summarize} = await import("../../dist/indoor-wbgt-card.js");
 function fixture() {
-  const hass={entities:{},devices:{a:{name:"Room <A>"}},states:{},language:"ja",config:{time_zone:"Asia/Tokyo"}};
+  const hass={entities:{},devices:{a:{name:"Room <A>"}},states:{},language:"ja",config:{time_zone:"Asia/Tokyo",country:"JP"}};
   for (const [key,state] of Object.entries({wbgt:"22",guideline:"caution",status:"valid"})){
     hass.entities[key]={entity_id:key,device_id:"a",platform:"indoor_wbgt",translation_key:key};
     hass.states[key]={state};
@@ -504,12 +504,12 @@ test("editor changes options independently and preserves the selected room",()=>
   const editor=new Editor();
   editor.setConfig({device:"a",type:"custom:indoor-wbgt-card"});
   editor.hass=hass;
-  assert.equal(editor.body.innerHTML.match(/checked/g).length,2);
+  assert.equal(editor.body.innerHTML.match(/checked/g).length,3);
   for(const control of editor.body.querySelectorAll("input")){
     control.checked=false;
     control.onchange();
   }
-  assert.deepEqual(editor.event.detail.config,{device:"a",type:"custom:indoor-wbgt-card",show_history:false,show_details:false});
+  assert.deepEqual(editor.event.detail.config,{device:"a",type:"custom:indoor-wbgt-card",show_history:false,show_details:false,show_di:false});
   editor.hass={...hass,language:"en"};
   assert.match(editor.body.innerHTML,/Show 24-hour history/);
   assert.doesNotMatch(editor.body.innerHTML,/checked/);
@@ -562,4 +562,130 @@ test("history disabled does no work and ignores a late response when turned off"
   assert.equal(card.history,null);
   assert.doesNotMatch(show(),/class="history"/);
   assert.equal(calls,1);
+});
+
+function diFixture() {
+  const f = fixture();
+  const {hass} = f;
+  hass.entities = {...hass.entities, renamed:{
+    platform:"indoor_wbgt", translation_key:"di", device_id:"a", entity_id:"renamed"
+  }};
+  hass.states.renamed = {state:"75.5"};
+  Object.assign(hass.states.status.attributes, {
+    evaluated_temperature:31, evaluated_unit:"°C", evaluated_humidity:25,
+    evaluated_wbgt:22, evaluated_di:75.5
+  });
+  return f;
+}
+
+test("DI defaults follow installation country in both editor and card, independent of language",()=>{
+  const {hass,show}=diFixture();
+  const Editor=customElements.get("indoor-wbgt-card-editor");
+  const editor=new Editor();
+  editor.setConfig({device:"a"});
+  for(const country of ["JP","US",null,undefined,"jp"]){
+    hass.config.country=country;
+    for(const language of ["en","ja"]){
+      hass.language=language;
+      editor.hass=hass;
+      const expected=country==="JP" || country==="jp";
+      assert.equal(/name="show_di" checked/.test(editor.body.innerHTML),expected);
+      assert.equal(show().includes('class="di"'),expected);
+      assert.equal(show().includes('inputs with-di'),expected);
+    }
+  }
+});
+
+test("DI can be hidden in Japan or enabled elsewhere without changing temperature or humidity",()=>{
+  const {card,hass,show}=diFixture();
+  for(const enabled of [false,true]){
+    hass.config.country=enabled?"US":"JP";
+    card.setConfig({device:"a",show_di:enabled});
+    const html=show();
+    assert.equal(html.includes('class="di"'),enabled);
+    assert.equal(html.includes('inputs with-di'),enabled);
+    assert.match(html,/室温.*31\.0.*湿度.*25\.0/s);
+  }
+  const legacy=fixture();
+  legacy.card.setConfig({device:"a",show_di:true});
+  assert.match(legacy.show(),/class="inputs"/);
+});
+
+test("editor remembers DI preference when details are toggled",()=>{
+  const {hass}=diFixture();
+  hass.config.country="CA";
+  const Editor=customElements.get("indoor-wbgt-card-editor");
+  const editor=new Editor();
+  editor.hass=hass;
+  editor.setConfig({device:"a",show_history:false});
+  const toggle=(name,checked)=>{
+    const input=editor.body.querySelectorAll("input").find(i=>i.name===name);
+    input.checked=checked;
+    input.onchange();
+  };
+  toggle("show_di",true);
+  toggle("show_details",false);
+  assert.match(editor.body.innerHTML,/name="show_di" checked disabled/);
+  toggle("show_details",true);
+  assert.doesNotMatch(editor.body.innerHTML,/name="show_di"[^>]*disabled/);
+  assert.deepEqual(editor.event.detail.config,{device:"a",show_history:false,show_di:true,show_details:true});
+});
+
+test("DI follows the selected device, language and existing details switch",()=>{
+  const {card,hass,show}=diFixture();
+  assert.match(show(),/不快指数.*<strong>75\.5<\/strong>/);
+  hass.language="en";
+  assert.match(show(),/Discomfort Index.*>DI<.*>75\.5</);
+  card.setConfig({device:"a",show_details:false});
+  assert.doesNotMatch(show(),/class="di"/);
+  assert.doesNotMatch(fixture().show(),/class="di"/);
+});
+
+test("fresh temperature below table range keeps DI without a WBGT gauge",()=>{
+  const {hass,show}=diFixture();
+  hass.states.status.state="outside_range";
+  hass.states.t.state="17.4";
+  hass.states.h.state="37.4";
+  hass.states.wbgt.state="unknown";
+  hass.states.guideline.state="not_assessed";
+  Object.assign(hass.states.status.attributes,{
+    evaluated_temperature:17.4,evaluated_humidity:37.4,evaluated_di:61.5,evaluated_wbgt:null
+  });
+  assert.doesNotMatch(show(),/>75\.5<|detail sensation/);
+  hass.states.renamed.state="61.5";
+  assert.match(show(),/>61\.5<.*>暑くも寒くもない</);
+  assert.doesNotMatch(show(),/rotate\(/);
+  hass.states.h.state="55";
+  assert.doesNotMatch(show(),/>61\.5<|detail sensation/);
+});
+
+test("DI is suppressed on stale, invalid, high or partially restored samples",()=>{
+  const {hass,show}=diFixture();
+  for(const status of ["waiting","input_unavailable","not_applicable","invalid_input","invalid_unit","stale","above_range"]){
+    hass.states.status.state=status;
+    assert.doesNotMatch(show(),/>75\.5<|detail sensation/);
+  }
+  hass.states.status.state="valid";
+  hass.states.renamed.attributes={restored:true};
+  assert.doesNotMatch(show(),/>75\.5<|detail sensation/);
+  delete hass.states.renamed;
+  assert.doesNotMatch(show(),/>75\.5<|detail sensation/);
+});
+
+test("DI sensation follows the displayed decimal and language at every boundary",()=>{
+  const {hass,show}=diFixture();
+  for (const [value,ja,en] of [
+    [54.9,"寒い","Cold"],[55,"肌寒い","Chilly"],[59.9,"肌寒い","Chilly"],
+    [60,"暑くも寒くもない","Neutral"],[64.9,"暑くも寒くもない","Neutral"],[65,"快適","Comfortable"],
+    [68.2,"快適","Comfortable"],[69.9,"快適","Comfortable"],[70,"暑くない","Not hot"],
+    [74.9,"暑くない","Not hot"],[75,"やや暑い","Slightly hot"],[79.9,"やや暑い","Slightly hot"],
+    [80,"暑い","Hot"],[84.9,"暑い","Hot"],[85,"非常に暑い","Very hot"]
+  ]) {
+    hass.states.renamed.state=String(value);
+    hass.states.status.attributes.evaluated_di=value;
+    for (const [lang,label] of [["ja",ja],["en",en]]) {
+      hass.language=lang;
+      assert.ok(show().includes(`>${label}</span>`), `${lang} DI ${value}`);
+    }
+  }
 });

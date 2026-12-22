@@ -1,6 +1,9 @@
 {
   "entity": {
     "sensor": {
+      "di": {
+        "name": "Discomfort Index (DI)"
+      },
       "wbgt": {
         "name": "Estimated WBGT"
       },
